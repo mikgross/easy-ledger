@@ -1,0 +1,23 @@
+{
+  "name": "el",
+  "version": "0.0.1",
+  "description": "Easyledger is a simple ledger cli wrapper that allows you to manage your ledgers more easily.",
+  "license": "ISC",
+  "author": "Mikael Gross",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "commander": "^14.0.2",
+    "fs": "^0.0.1-security",
+    "path": "^0.12.7"
+  },
+  "devDependencies": {
+    "@types/node": "^25.0.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  }
+}
