@@ -1,11 +1,12 @@
 {
   "name": "easy-ledger-cli",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Easyledger is a simple ledger cli wrapper that allows you to manage your ledgers more easily.",
   "license": "ISC",
   "author": "Mikael Gross",
   "type": "module",
   "main": "dist/index.js",
+  "repository": "github:mikgross/easy-ledger",
   "bin": {
     "el": "dist/bin/cli.js"
   },
