@@ -1,6 +1,6 @@
 # Easyledger CLI (eledger) 💰
 
-[![npm version](https://badge.fury.io/js/el.svg)](https://badge.fury.io/js/el)
+[![npm version](https://badge.fury.io/js/easy-ledger-cli.svg)](https://badge.fury.io/js/easy-ledger-cli)
 [![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](https://opensource.org/licenses/ISC)
 
 Easyledger is a simple command-line interface (CLI) wrapper for `ledger-cli`, designed to streamline your accounting tasks. It provides intuitive helpers to manage different ledgers, configure their locations, and effortlessly add transactions.
