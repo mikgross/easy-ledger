@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import * as fs from "fs";
 import inquirer from "inquirer";
 import { readConfigFile } from "../../modules/config/config.js";
-import { style } from "../../modules/helpers.js";
+import { style, formatAmount } from "../../modules/helpers.js";
 
 interface TransactionAnswers {
   payee?: string;
@@ -11,9 +11,11 @@ interface TransactionAnswers {
   credit?: string;
   desc?: string;
   date?: string;
+  currency?: string; // New field for currency
   specifyCredit?: boolean;
   specifyDesc?: boolean;
   specifyDate?: boolean;
+  specifyCurrency?: boolean;
 }
 
 export function configTransactionCommand(program: Command) {
@@ -22,7 +24,7 @@ export function configTransactionCommand(program: Command) {
     .description(style.description("Add a new transaction to the active ledger file."))
     .argument("[payee]", style.description("The payee or description of the transaction."))
     .argument("[debit_account]", style.description("The account to debit (e.g., Expenses:Groceries)."))
-    .argument("[amount]", style.description("The transaction amount (e.g., $10.00)."))
+    .argument("[amount]", style.description("The transaction amount (e.g., 10.00)."))
     .option(
       "-c, --credit <account>",
       style.description("The account to credit."),
@@ -34,12 +36,17 @@ export function configTransactionCommand(program: Command) {
       style.description("The transaction date in YYYY/MM/DD format."),
       new Date().toISOString().slice(0, 10).replace(/-/g, "/"),
     )
+    .option(
+      "-u, --currency <symbol>",
+      style.description("The currency symbol for the transaction amount (e.g., ', '€', '£')."),
+      "$",
+    )
     .addHelpText('after', `
 ${style.title('Examples:')}
-  ${style.example('$ el ts "Groceries" "Expenses:Food" "$54.25"')}
+  ${style.example('$ el ts "Groceries" "Expenses:Food" "54.25"')}
   ${style.example('$ el ts')}
-  ${style.example('$ el ts "Salary" "Income:Salary" "$-2500.00" -c "Assets:Bank"')}
-  ${style.example('$ el ts "Gas" "Expenses:Car" "$45.00" --desc "Filled up the tank" -d "2023/10/27"')}
+  ${style.example('$ el ts "Salary" "Income:Salary" "-2500.00" -c "Assets:Bank" -u "€"')}
+  ${style.example('$ el ts "Gas" "Expenses:Car" "45.00" --desc "Filled up the tank" -d "2023/10/27"')}
     `)
     .action(async (payee, debitAccount, amount, options) => {
 
@@ -47,7 +54,10 @@ ${style.title('Examples:')}
         payee,
         debitAccount,
         amount,
-        ...options
+        date: options.date,
+        credit: options.credit,
+        desc: options.desc,
+        currency: options.currency
       };
 
       const questions = [
@@ -68,19 +78,36 @@ ${style.title('Examples:')}
           name: 'amount',
           message: '💰 Amount:',
           when: !amount,
+          validate: (input: string) => /^-?\d+(\.\d+)?$/.test(input) || 'Please enter a valid amount (e.g., 10 or -5.50).',
+        },
+        {
+          type: 'confirm',
+          name: 'specifyCurrency',
+          message:
+            "Do you want to specify a currency symbol (defaults to $)?",
+          default: false,
+          when: () => options.currency === "$", // Only ask if the default is used
+        },
+        {
+          type: 'input',
+          name: 'currency',
+          message: '💱 Currency Symbol (e.g., $, €, £):',
+          when: (currentAnswers: TransactionAnswers) => currentAnswers.specifyCurrency,
+          default: "$",
         },
         {
             type: 'confirm',
             name: 'specifyCredit',
             message: 'Do you want to specify a credit account?',
             default: false,
-            when: (answers: TransactionAnswers) => options.credit === 'Assets:Checking' // Only ask if the default is used
+            when: () => options.credit === 'Assets:Checking' // Only ask if the default is used
         },
         {
             type: 'input',
             name: 'credit',
             message: '🏦 Credit Account:',
-            when: (answers: TransactionAnswers) => answers.specifyCredit,
+            when: (currentAnswers: TransactionAnswers) => currentAnswers.specifyCredit,
+            default: 'Assets:Checking',
         },
         {
             type: 'confirm',
@@ -92,26 +119,35 @@ ${style.title('Examples:')}
             type: 'input',
             name: 'desc',
             message: '📝 Description:',
-            when: (answers: TransactionAnswers) => answers.specifyDesc,
+            when: (currentAnswers: TransactionAnswers) => currentAnswers.specifyDesc,
         },
         {
             type: 'confirm',
             name: 'specifyDate',
             message: 'Do you want to specify a date (defaults to today)?',
             default: false,
+            when: () => options.date === new Date().toISOString().slice(0, 10).replace(/-/g, "/"),
         },
         {
             type: 'input',
             name: 'date',
             message: '📅 Date (YYYY/MM/DD):',
-            when: (answers: TransactionAnswers) => answers.specifyDate,
+            when: (currentAnswers: TransactionAnswers) => currentAnswers.specifyDate,
         }
       ];
 
       const promptedAnswers = await inquirer.prompt(questions);
       answers = { ...answers, ...promptedAnswers };
 
-      const transaction = `\n${answers.date} * ${answers.payee} ${answers.desc ? "; " + answers.desc : ""}\n    ${answers.debitAccount}  ${answers.amount}\n    ${answers.credit}\n`;
+      // Ensure default values are used if specifyX was false
+      if (!answers.specifyCurrency && options.currency) answers.currency = options.currency;
+      if (!answers.specifyCredit && options.credit) answers.credit = options.credit;
+      if (!answers.specifyDesc && options.desc) answers.desc = options.desc;
+      if (!answers.specifyDate && options.date) answers.date = options.date;
+
+      const formattedAmount = `${answers.currency}${formatAmount(answers.amount || '0')}`;
+
+      const transaction = `\n${answers.date} * ${answers.payee} ${answers.desc ? "; " + answers.desc : ""}\n    ${answers.debitAccount}  ${formattedAmount}\n    ${answers.credit}\n`;
 
       // get ledger file from config file
       const config = readConfigFile();

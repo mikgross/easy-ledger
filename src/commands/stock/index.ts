@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import * as fs from "fs";
 import inquirer from "inquirer";
 import { readConfigFile } from "../../modules/config/config.js";
-import { style } from "../../modules/helpers.js";
+import { style, formatAmount } from "../../modules/helpers.js";
 
 interface StockAnswers {
   date?: string;
@@ -41,7 +41,7 @@ export function configStockCommand(program: Command) {
     )
     .argument(
       "[price]",
-      style.description("The purchase price per share (e.g., '$150.00')."),
+      style.description("The purchase price per share (e.g., '150.00')."),
     )
     .option(
       "-d, --date <date>",
@@ -113,9 +113,7 @@ ${style.title("Examples:")}
           name: "price",
           message: "💲 Price per share (e.g., 150.00):",
           when: !price,
-          validate: (input: string) =>
-            /^\d+(\.\d{2})?$/.test(input) ||
-            "Please enter a valid price (e.g., 150.00).",
+          validate: (input: string) => /^\d+(\.\d+)?$/.test(input) || 'Please enter a valid price (e.g., 150 or 150.50).',
         },
         {
           type: "confirm",
@@ -194,13 +192,13 @@ ${style.title("Examples:")}
         answers.equityAccount = options.equity;
 
       // Handle currency formatting and calculate credit amount
-      const formattedPrice = `${answers.currency}${answers.price}`;
+      const formattedPrice = `${answers.currency}${formatAmount(answers.price || '0')}`;
       const totalAmount =
         parseFloat(answers.quantity || "0") * parseFloat(answers.price || "0");
       const creditAmount =
         totalAmount > 0
-          ? `${answers.currency}-${totalAmount.toFixed(2)}`
-          : `${answers.currency}0.00`;
+          ? `${answers.currency}-${formatAmount(totalAmount)}`
+          : `${answers.currency}${formatAmount(0)}`;
 
       const stockTransaction = `
 ${answers.date} * ${answers.description}
