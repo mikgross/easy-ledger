@@ -1,5 +1,5 @@
 {
-  "name": "easy-ledger",
+  "name": "easy-ledger-cli",
   "version": "0.0.1",
   "description": "Easyledger is a simple ledger cli wrapper that allows you to manage your ledgers more easily.",
   "license": "ISC",
@@ -14,7 +14,8 @@
   ],
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "tsc"
+    "build": "tsc",
+    "publish": "npm publish --access public"
   },
   "dependencies": {
     "@types/inquirer": "^9.0.9",

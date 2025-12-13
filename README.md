@@ -1,4 +1,4 @@
-# Easyledger CLI (el) 💰
+# Easyledger CLI (eledger) 💰
 
 [![npm version](https://badge.fury.io/js/el.svg)](https://badge.fury.io/js/el)
 [![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](https://opensource.org/licenses/ISC)
