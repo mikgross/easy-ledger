@@ -17,7 +17,7 @@ Easyledger is a simple command-line interface (CLI) wrapper for `ledger-cli`, de
 To get started with `eledger`, install the globally from npm:
 
 ```terminal
-npm run i -g easy-ledger
+npm run i -g easy-ledger-cli
 ```
 
 ## 📖 Usage
