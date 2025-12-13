@@ -2,7 +2,6 @@ import * as os from "os";
 import * as path from "path";
 import * as fs from "fs";
 import {
-  CONFIG_DIR_NAME,
   CONFIG_FILE_NAME,
   CONFIG_DIR_NAME,
   LEDGER_SUBDIR_NAME,
