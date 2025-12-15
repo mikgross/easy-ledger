@@ -5,6 +5,7 @@ import {
   setConfigValue,
 } from "../../modules/config/config.js";
 import { configLedgerCommand } from "./ledger/index.js";
+import { configCurrencyCommand } from "./currency/index.js";
 import { style } from "../../modules/helpers.js";
 
 export function configCommand(program: Command) {
@@ -31,6 +32,7 @@ export function configCommand(program: Command) {
     .action(listConfigValues);
 
   config.addCommand(configLedgerCommand());
+  config.addCommand(configCurrencyCommand());
 
   return program;
 }

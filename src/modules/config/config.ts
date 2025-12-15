@@ -5,6 +5,7 @@ import {
   CONFIG_FILE_NAME,
   CONFIG_DIR_NAME,
   LEDGER_SUBDIR_NAME,
+  LEDGER_CONFIGS_DIR_NAME,
 } from "./constants.js";
 
 interface Ledger {
@@ -18,15 +19,19 @@ interface Config {
   [key: string]: any;
 }
 
+interface LedgerConfig {
+  acceptedCurrencies?: string[];
+}
+
 /**
- * Gets the full path to the configuration file in the user's home directory.
- * @returns The absolute path to the config file.
+ * Gets the full path to the main configuration file in the user's home directory (~/.ledger/config.json).
+ * @returns The absolute path to the main config file.
  */
 export function getConfigPath(): string {
   const homeDir = os.homedir();
   const configDir = path.join(homeDir, CONFIG_DIR_NAME);
 
-  // Ensure the ~/.ledger-cli directory exists
+  // Ensure the ~/.ledger directory exists
   if (!fs.existsSync(configDir)) {
     console.log(
       `Configuration directory not found at ${configDir}. Creating...`,
@@ -35,7 +40,7 @@ export function getConfigPath(): string {
     console.log(`Created configuration directory at ${configDir}`);
   }
 
-  // ensure the config.json file exists
+  // Ensure the config.json file exists
   const configFilePath = path.join(configDir, CONFIG_FILE_NAME);
   if (!fs.existsSync(configFilePath)) {
     console.log(
@@ -45,11 +50,53 @@ export function getConfigPath(): string {
     console.log(`Created configuration file at ${configFilePath}`);
   }
 
-  return path.join(configDir, CONFIG_FILE_NAME);
+  return configFilePath;
 }
 
 /**
- * Reads the configuration file.
+ * Gets the full path to the ledger-specific configuration file (~/.ledger/configs/<ledgerName>.json).
+ * @param ledgerName The name of the ledger.
+ * @returns The absolute path to the ledger-specific config file.
+ */
+export function getLedgerConfigPath(ledgerName: string): string {
+  const homeDir = os.homedir();
+  const ledgerConfigsDir = path.join(homeDir, CONFIG_DIR_NAME, LEDGER_CONFIGS_DIR_NAME);
+
+  // Ensure the ~/.ledger/configs directory exists
+  if (!fs.existsSync(ledgerConfigsDir)) {
+    fs.mkdirSync(ledgerConfigsDir, { recursive: true });
+  }
+
+  return path.join(ledgerConfigsDir, `${ledgerName}.json`);
+}
+
+/**
+ * Reads a ledger-specific configuration file.
+ * @param ledgerName The name of the ledger.
+ * @returns The ledger-specific configuration object.
+ */
+export function readLedgerConfig(ledgerName: string): LedgerConfig {
+  const ledgerConfigPath = getLedgerConfigPath(ledgerName);
+  if (!fs.existsSync(ledgerConfigPath)) {
+    // If file doesn't exist, return a default empty config
+    return { acceptedCurrencies: [] };
+  }
+  const ledgerConfigFile = fs.readFileSync(ledgerConfigPath, "utf-8");
+  return JSON.parse(ledgerConfigFile);
+}
+
+/**
+ * Writes to a ledger-specific configuration file.
+ * @param ledgerName The name of the ledger.
+ * @param config The ledger-specific configuration object to write.
+ */
+export function writeLedgerConfig(ledgerName: string, config: LedgerConfig): void {
+  const ledgerConfigPath = getLedgerConfigPath(ledgerName);
+  fs.writeFileSync(ledgerConfigPath, JSON.stringify(config, null, 2));
+}
+
+/**
+ * Reads the main configuration file.
  * @returns The configuration object.
  */
 export function readConfigFile(): Config {
@@ -59,7 +106,7 @@ export function readConfigFile(): Config {
 }
 
 /**
- * Writes to the configuration file.
+ * Writes to the main configuration file.
  * @param config The configuration object to write.
  */
 export function writeConfigFile(config: Config): void {
@@ -68,7 +115,7 @@ export function writeConfigFile(config: Config): void {
 }
 
 /**
- * Sets a configuration value.
+ * Sets a configuration value in the main config.
  * @param key The key to set.
  * @param value The value to set.
  */
@@ -80,7 +127,7 @@ export function setConfigValue(key: string, value: any): void {
 }
 
 /**
- * Gets a configuration value.
+ * Gets a configuration value from the main config.
  * @param key The key to get.
  */
 export function getConfigValue(key: string): void {
@@ -93,7 +140,7 @@ export function getConfigValue(key: string): void {
 }
 
 /**
- * Lists all configuration values.
+ * Lists all configuration values from the main config.
  */
 export function listConfigValues(): void {
   const config = readConfigFile();
@@ -164,6 +211,13 @@ export function removeLedger(name: string): void {
   }
   writeConfigFile(config);
   console.log(`Removed ledger "${name}".`);
+
+  // Optionally, delete the ledger-specific config file too
+  const ledgerConfigPath = getLedgerConfigPath(name);
+  if (fs.existsSync(ledgerConfigPath)) {
+    fs.unlinkSync(ledgerConfigPath);
+    console.log(`Removed ledger-specific config for "${name}".`);
+  }
 }
 
 /**
@@ -192,6 +246,14 @@ export function renameLedger(oldName: string, newName: string): void {
   }
   writeConfigFile(config);
   console.log(`Renamed ledger "${oldName}" to "${newName}".`);
+
+  // Rename the ledger-specific config file too
+  const oldLedgerConfigPath = getLedgerConfigPath(oldName);
+  const newLedgerConfigPath = getLedgerConfigPath(newName);
+  if (fs.existsSync(oldLedgerConfigPath)) {
+    fs.renameSync(oldLedgerConfigPath, newLedgerConfigPath);
+    console.log(`Renamed ledger-specific config for "${oldName}" to "${newName}".`);
+  }
 }
 
 /**
@@ -211,16 +273,191 @@ export function listLedgers(): void {
 }
 
 /**
+
  * Sets the active ledger.
+
  * @param name The name of the ledger to set as active.
+
  */
+
 export function useLedger(name: string): void {
+
   const config = readConfigFile();
+
   if (!config.ledgers || !config.ledgers.find((l) => l.name === name)) {
+
     console.log(`Ledger with name "${name}" not found.`);
+
     return;
+
   }
+
   config.activeLedger = name;
+
   writeConfigFile(config);
+
   console.log(`Active ledger set to "${name}".`);
+
+}
+
+
+
+/**
+
+ * Gets the LedgerConfig object for the active ledger.
+
+ * @returns The LedgerConfig object, or null if no active ledger is set.
+
+ */
+
+export function getActiveLedgerConfig(): LedgerConfig | null {
+
+  const mainConfig = readConfigFile();
+
+  if (!mainConfig.activeLedger) {
+
+    return null;
+
+  }
+
+  return readLedgerConfig(mainConfig.activeLedger);
+
+}
+
+
+
+/**
+
+ * Adds an accepted currency to the active ledger's configuration.
+
+ * @param currency The currency symbol to add.
+
+ */
+
+export function addAcceptedCurrency(currency: string): void {
+
+  const activeLedgerConfig = getActiveLedgerConfig();
+
+  if (!activeLedgerConfig) {
+
+    console.error("No active ledger set. Cannot add accepted currency.");
+
+    return;
+
+  }
+
+  const mainConfig = readConfigFile(); // To get active ledger name for logging
+
+
+
+  if (!activeLedgerConfig.acceptedCurrencies) {
+
+    activeLedgerConfig.acceptedCurrencies = [];
+
+  }
+
+  if (activeLedgerConfig.acceptedCurrencies.includes(currency)) {
+
+    console.log(`Currency "${currency}" is already accepted for ledger "${mainConfig.activeLedger}".`);
+
+    return;
+
+  }
+
+  activeLedgerConfig.acceptedCurrencies.push(currency);
+
+  writeLedgerConfig(mainConfig.activeLedger as string, activeLedgerConfig);
+
+  console.log(`Added accepted currency "${currency}" to ledger "${mainConfig.activeLedger}".`);
+
+}
+
+
+
+/**
+
+ * Removes an accepted currency from the active ledger's configuration.
+
+ * @param currency The currency symbol to remove.
+
+ */
+
+export function removeAcceptedCurrency(currency: string): void {
+
+  const activeLedgerConfig = getActiveLedgerConfig();
+
+  if (!activeLedgerConfig) {
+
+    console.error("No active ledger set. Cannot remove accepted currency.");
+
+    return;
+
+  }
+
+  const mainConfig = readConfigFile(); // To get active ledger name for logging
+
+
+
+  if (!activeLedgerConfig.acceptedCurrencies) {
+
+    console.log(`No accepted currencies found for ledger "${mainConfig.activeLedger}".`);
+
+    return;
+
+  }
+
+  const initialLength = activeLedgerConfig.acceptedCurrencies.length;
+
+  activeLedgerConfig.acceptedCurrencies = activeLedgerConfig.acceptedCurrencies.filter(c => c !== currency);
+
+  if (activeLedgerConfig.acceptedCurrencies.length === initialLength) {
+
+    console.log(`Currency "${currency}" not found in accepted currencies for ledger "${mainConfig.activeLedger}".`);
+
+    return;
+
+  }
+
+  writeLedgerConfig(mainConfig.activeLedger as string, activeLedgerConfig);
+
+  console.log(`Removed accepted currency "${currency}" from ledger "${mainConfig.activeLedger}".`);
+
+}
+
+
+
+/**
+
+ * Lists all accepted currencies for the active ledger.
+
+ */
+
+export function listAcceptedCurrencies(): void {
+
+  const activeLedgerConfig = getActiveLedgerConfig();
+
+  if (!activeLedgerConfig) {
+
+    console.error("No active ledger set. Cannot list accepted currencies.");
+
+    return;
+
+  }
+
+  const mainConfig = readConfigFile(); // To get active ledger name for logging
+
+
+
+  if (!activeLedgerConfig.acceptedCurrencies || activeLedgerConfig.acceptedCurrencies.length === 0) {
+
+    console.log(`No accepted currencies configured for ledger "${mainConfig.activeLedger}".`);
+
+    return;
+
+  }
+
+  console.log(`Accepted currencies for ledger "${mainConfig.activeLedger}":`);
+
+  activeLedgerConfig.acceptedCurrencies.forEach(c => console.log(`  - ${c}`));
+
 }

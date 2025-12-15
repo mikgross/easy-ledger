@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 import * as fs from "fs";
 import inquirer from "inquirer";
-import { readConfigFile } from "../../modules/config/config.js";
+import { readConfigFile, getActiveLedgerConfig, addAcceptedCurrency } from "../../modules/config/config.js";
 import { style, formatAmount } from "../../modules/helpers.js";
 
 interface StockAnswers {
@@ -17,6 +17,7 @@ interface StockAnswers {
   specifyAssetAccount?: boolean;
   specifyEquityAccount?: boolean;
   specifyCurrency?: boolean;
+  selectedCurrencyOption?: string; // To store choice from list
 }
 
 export function configStockCommand(program: Command) {
@@ -61,9 +62,8 @@ export function configStockCommand(program: Command) {
     .option(
       "-c, --currency <symbol>",
       style.description(
-        "The currency symbol for the stock price (e.g., '$', '€', '£').",
+        "The currency symbol for the stock price (e.g., ', '€', '£').",
       ),
-      "$",
     )
     .addHelpText(
       "after",
@@ -75,6 +75,18 @@ ${style.title("Examples:")}
     `,
     )
     .action(async (description, quantity, symbol, price, options) => {
+      const config = readConfigFile();
+      if (!config.activeLedger) {
+        console.error("No active ledger set. Use 'el config ledger use <name>' to set one.");
+        process.exit(1);
+      }
+
+      const activeLedger = config.ledgers?.find(l => l.name === config.activeLedger);
+      if (!activeLedger) {
+        console.error(`Active ledger "${config.activeLedger}" not found in configuration.`);
+        process.exit(1);
+      }
+      
       let answers: StockAnswers = {
         description,
         quantity,
@@ -85,6 +97,10 @@ ${style.title("Examples:")}
         equityAccount: options.equity,
         currency: options.currency,
       };
+
+      const ledgerConfig = getActiveLedgerConfig();
+      const acceptedCurrencies = ledgerConfig?.acceptedCurrencies || [];
+      const currencyChoices = [...acceptedCurrencies, 'Add new currency'];
 
       const questions = [
         {
@@ -116,19 +132,17 @@ ${style.title("Examples:")}
           validate: (input: string) => /^\d+(\.\d+)?$/.test(input) || 'Please enter a valid price (e.g., 150 or 150.50).',
         },
         {
-          type: "confirm",
-          name: "specifyCurrency",
-          message: "Do you want to specify a currency symbol (defaults to $)?",
-          default: false,
-          when: () => options.currency === "$", // Only ask if the default is used
+          type: 'list',
+          name: 'selectedCurrencyOption',
+          message: '💱 Select Currency:',
+          choices: currencyChoices,
+          when: () => !options.currency, // Only ask if currency not provided via option
         },
         {
-          type: "input",
-          name: "currency",
-          message: "💱 Currency Symbol (e.g., $, €, £):",
-          when: (currentAnswers: StockAnswers) =>
-            currentAnswers.specifyCurrency,
-          default: "$",
+          type: 'input',
+          name: 'currency',
+          message: '➕ Enter new currency symbol (e.g., $, €, £):',
+          when: (currentAnswers: StockAnswers) => currentAnswers.selectedCurrencyOption === 'Add new currency',
         },
         {
           type: "confirm",
@@ -182,9 +196,18 @@ ${style.title("Examples:")}
       const promptedAnswers = await inquirer.prompt(questions);
       answers = { ...answers, ...promptedAnswers };
 
-      // Ensure that if specifyX is false, we keep the default value from options
-      if (!answers.specifyCurrency && options.currency)
+      // Resolve currency: command option > selected from list > newly added > default
+      if (options.currency) {
         answers.currency = options.currency;
+      } else if (answers.selectedCurrencyOption && answers.selectedCurrencyOption !== 'Add new currency') {
+        answers.currency = answers.selectedCurrencyOption;
+      } else if (answers.currency) { // This handles the newly added currency
+        addAcceptedCurrency(answers.currency); // Add to accepted list if new
+      } else {
+        answers.currency = '$'; // Fallback default
+      }
+
+      // Ensure that if specifyX is false, we keep the default value from options
       if (!answers.specifyDate && options.date) answers.date = options.date;
       if (!answers.specifyAssetAccount && options.asset)
         answers.assetAccount = options.asset;
@@ -207,25 +230,6 @@ ${answers.date} * ${answers.description}
 `;
 
       // get ledger file from config file
-      const config = readConfigFile();
-      if (!config.activeLedger) {
-        console.error(
-          "No active ledger set. Use 'el config ledger use <name>' to set one.",
-        );
-        process.exit(1);
-      }
-
-      const activeLedger = config.ledgers?.find(
-        (l) => l.name === config.activeLedger,
-      );
-
-      if (!activeLedger) {
-        console.error(
-          `Active ledger "${config.activeLedger}" not found in configuration.`,
-        );
-        process.exit(1);
-      }
-
       const ledgerFile = activeLedger.path;
 
       // append transaction to ledger file
