@@ -6,11 +6,14 @@ import {
   CONFIG_DIR_NAME,
   LEDGER_SUBDIR_NAME,
   LEDGER_CONFIGS_DIR_NAME,
+  ACCOUNTS_SUBDIR_NAME,
 } from "./constants.js";
+import { parseAccounts, serializeAccounts, addAccountToStructure, getAccountsFromStructure } from "../accounts.js";
 
 interface Ledger {
   name: string;
   path: string;
+  accountsFile: string;
 }
 
 interface Config {
@@ -178,12 +181,24 @@ export function addLedger(name: string, ledgerPath?: string): void {
     finalPath = path.join(ledgerDir, `${name}.dat`);
   }
 
-  config.ledgers.push({ name, path: finalPath });
+  // Create accounts file
+  const homeDir = os.homedir();
+  const accountsDir = path.join(homeDir, CONFIG_DIR_NAME, ACCOUNTS_SUBDIR_NAME);
+  if (!fs.existsSync(accountsDir)) {
+    fs.mkdirSync(accountsDir, { recursive: true });
+  }
+  const accountsFilePath = path.join(accountsDir, `${name}.txt`);
+  if (!fs.existsSync(accountsFilePath)) {
+    fs.writeFileSync(accountsFilePath, '');
+  }
+
+  config.ledgers.push({ name, path: finalPath, accountsFile: accountsFilePath });
   if (config.ledgers.length === 1) {
     config.activeLedger = name;
   }
   writeConfigFile(config);
   console.log(`Added ledger "${name}" with path "${finalPath}".`);
+  console.log(`Created accounts file at "${accountsFilePath}".`);
 }
 
 /**
@@ -196,27 +211,38 @@ export function removeLedger(name: string): void {
     console.log("No ledgers found in configuration.");
     return;
   }
-  const newLedgers = config.ledgers.filter((l) => l.name !== name);
-  if (newLedgers.length === config.ledgers.length) {
+
+  const ledgerIndex = config.ledgers.findIndex((l) => l.name === name);
+
+  if (ledgerIndex === -1) {
     console.log(`Ledger with name "${name}" not found.`);
     return;
   }
-  config.ledgers = newLedgers;
+
+  const [removedLedger] = config.ledgers.splice(ledgerIndex, 1);
+
   if (config.activeLedger === name) {
-    if (config.ledgers.length > 0 && config.ledgers[0]) {
-      config.activeLedger = config.ledgers[0].name;
+    if (config.ledgers.length > 0) {
+      config.activeLedger = config.ledgers[0]!.name;
     } else {
       delete config.activeLedger;
     }
   }
+
   writeConfigFile(config);
   console.log(`Removed ledger "${name}".`);
 
-  // Optionally, delete the ledger-specific config file too
+  // Delete the ledger-specific config file
   const ledgerConfigPath = getLedgerConfigPath(name);
   if (fs.existsSync(ledgerConfigPath)) {
     fs.unlinkSync(ledgerConfigPath);
     console.log(`Removed ledger-specific config for "${name}".`);
+  }
+
+  // Delete the accounts file
+  if (removedLedger && removedLedger.accountsFile && fs.existsSync(removedLedger.accountsFile)) {
+    fs.unlinkSync(removedLedger.accountsFile);
+    console.log(`Removed accounts file for "${name}".`);
   }
 }
 
@@ -240,6 +266,15 @@ export function renameLedger(oldName: string, newName: string): void {
     console.log(`Ledger with name "${newName}" already exists.`);
     return;
   }
+
+  // Rename accounts file
+  const newAccountsFilePath = path.join(path.dirname(ledger.accountsFile), `${newName}.txt`);
+  if (fs.existsSync(ledger.accountsFile)) {
+    fs.renameSync(ledger.accountsFile, newAccountsFilePath);
+    console.log(`Renamed accounts file to "${newAccountsFilePath}".`);
+  }
+  ledger.accountsFile = newAccountsFilePath;
+  
   ledger.name = newName;
   if (config.activeLedger === oldName) {
     config.activeLedger = newName;
@@ -269,6 +304,7 @@ export function listLedgers(): void {
   config.ledgers.forEach((l) => {
     const isActive = l.name === config.activeLedger ? " (active)" : "";
     console.log(`  - ${l.name}: ${l.path}${isActive}`);
+    console.log(`    Accounts file: ${l.accountsFile}`);
   });
 }
 
@@ -295,9 +331,41 @@ export function useLedger(name: string): void {
   config.activeLedger = name;
 
   writeConfigFile(config);
-
+  ensureAccountsFileExists(name);
   console.log(`Active ledger set to "${name}".`);
 
+}
+
+/**
+ * Ensures that an accounts file exists for a given ledger.
+ * If it doesn't exist, it creates one and updates the config.
+ * @param ledgerName The name of the ledger.
+ */
+export function ensureAccountsFileExists(ledgerName: string): void {
+  const config = readConfigFile();
+  const ledger = config.ledgers?.find(l => l.name === ledgerName);
+
+  if (!ledger) {
+    return; // Ledger not found, nothing to do.
+  }
+
+  if (ledger.accountsFile && fs.existsSync(ledger.accountsFile)) {
+    return; // Accounts file already exists.
+  }
+
+  const homeDir = os.homedir();
+  const accountsDir = path.join(homeDir, CONFIG_DIR_NAME, ACCOUNTS_SUBDIR_NAME);
+  if (!fs.existsSync(accountsDir)) {
+    fs.mkdirSync(accountsDir, { recursive: true });
+  }
+  const accountsFilePath = path.join(accountsDir, `${ledgerName}.txt`);
+  if (!fs.existsSync(accountsFilePath)) {
+    fs.writeFileSync(accountsFilePath, '');
+    console.log(`Created accounts file for ledger "${ledgerName}" at "${accountsFilePath}".`);
+  }
+  
+  ledger.accountsFile = accountsFilePath;
+  writeConfigFile(config);
 }
 
 
@@ -428,36 +496,135 @@ export function removeAcceptedCurrency(currency: string): void {
 
 /**
 
+
+
  * Lists all accepted currencies for the active ledger.
+
+
 
  */
 
+
+
 export function listAcceptedCurrencies(): void {
+
+
 
   const activeLedgerConfig = getActiveLedgerConfig();
 
+
+
   if (!activeLedgerConfig) {
+
+
 
     console.error("No active ledger set. Cannot list accepted currencies.");
 
+
+
     return;
 
+
+
   }
+
+
 
   const mainConfig = readConfigFile(); // To get active ledger name for logging
 
 
 
+
+
+
+
   if (!activeLedgerConfig.acceptedCurrencies || activeLedgerConfig.acceptedCurrencies.length === 0) {
+
+
 
     console.log(`No accepted currencies configured for ledger "${mainConfig.activeLedger}".`);
 
+
+
     return;
+
+
 
   }
 
+
+
   console.log(`Accepted currencies for ledger "${mainConfig.activeLedger}":`);
+
+
 
   activeLedgerConfig.acceptedCurrencies.forEach(c => console.log(`  - ${c}`));
 
+
+
 }
+
+
+
+
+
+
+
+/**
+
+
+
+ * Gets the accounts for a specific ledger.
+
+
+
+ * @param ledgerName The name of the ledger.
+
+
+
+ * @returns An array of account strings.
+
+
+
+ */
+
+
+
+export function getAccounts(ledgerName: string): string[] {
+  const config = readConfigFile();
+  const ledger = config.ledgers?.find(l => l.name === ledgerName);
+  if (!ledger || !ledger.accountsFile || !fs.existsSync(ledger.accountsFile)) {
+    return [];
+  }
+  const accountsFile = fs.readFileSync(ledger.accountsFile, "utf-8");
+  const structure = parseAccounts(accountsFile);
+  return getAccountsFromStructure(structure);
+}
+
+/**
+ * Adds an account to a specific ledger's accounts file.
+ * @param ledgerName The name of the ledger.
+ * @param account The account string to add.
+ */
+export function addAccount(ledgerName: string, account: string): void {
+  const config = readConfigFile();
+  const ledger = config.ledgers?.find(l => l.name === ledgerName);
+  if (!ledger || !ledger.accountsFile) {
+    console.error(`Could not find accounts file for ledger "${ledgerName}".`);
+    return;
+  }
+  
+  const accountsFile = fs.readFileSync(ledger.accountsFile, "utf-8");
+  const structure = parseAccounts(accountsFile);
+  
+  const accounts = getAccountsFromStructure(structure);
+  if (accounts.includes(account)) {
+    return; // Account already exists
+  }
+  
+  addAccountToStructure(structure, account);
+  const newFileContent = serializeAccounts(structure);
+  fs.writeFileSync(ledger.accountsFile, newFileContent);
+  console.log(`Added account "${account}" to ledger "${ledgerName}".`);
+}
+

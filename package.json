@@ -1,7 +1,7 @@
 {
   "name": "easy-ledger-cli",
-  "version": "0.0.3",
-  "description": "Easyledger is a simple ledger cli wrapper that allows you to manage your ledgers more easily.",
+  "version": "0.1.0",
+  "description": "Easyledger (eledger) is a simple ledger cli wrapper that allows you to manage your ledgers, transactions and stocks easily.",
   "license": "ISC",
   "author": "Mikael Gross",
   "type": "module",
@@ -16,9 +16,11 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "tsc",
-    "pub": "npm publish --access public"
+    "pub": "npm publish --access public",
+    "test-local": "npm run build && node dist/bin/cli.js \"$@\""
   },
   "dependencies": {
+    "@inquirer/prompts": "^8.1.0",
     "@types/inquirer": "^9.0.9",
     "chalk": "^5.6.2",
     "commander": "^14.0.2",
@@ -27,7 +29,7 @@
     "path": "^0.12.7"
   },
   "devDependencies": {
-    "@types/node": "^25.0.1",
+    "@types/node": "^25.0.3",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"
   }

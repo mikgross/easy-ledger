@@ -6,6 +6,7 @@ import {
 } from "../../modules/config/config.js";
 import { configLedgerCommand } from "./ledger/index.js";
 import { configCurrencyCommand } from "./currency/index.js";
+import { configAccountsCommand } from "./accounts/index.js";
 import { style } from "../../modules/helpers.js";
 
 export function configCommand(program: Command) {
@@ -33,6 +34,7 @@ export function configCommand(program: Command) {
 
   config.addCommand(configLedgerCommand());
   config.addCommand(configCurrencyCommand());
+  config.addCommand(configAccountsCommand());
 
   return program;
 }

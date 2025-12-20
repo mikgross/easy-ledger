@@ -1,4 +1,4 @@
-import type { Command } from "commander";
+import { Command } from "commander";
 import * as fs from "fs";
 import inquirer from "inquirer";
 import { readConfigFile, getActiveLedgerConfig, addAcceptedCurrency } from "../../modules/config/config.js";
@@ -11,21 +11,25 @@ interface StockAnswers {
   symbol?: string;
   price?: string;
   assetAccount?: string;
-  equityAccount?: string;
-  currency?: string; // New field for currency
+  equityAccount?: string; // For buy transactions
+  cashAccount?: string;   // For sell transactions
+  currency?: string;
   specifyDate?: boolean;
   specifyAssetAccount?: boolean;
-  specifyEquityAccount?: boolean;
+  specifyEquityAccount?: boolean; // For buy transactions
+  specifyCashAccount?: boolean;   // For sell transactions
   specifyCurrency?: boolean;
-  selectedCurrencyOption?: string; // To store choice from list
+  selectedCurrencyOption?: string;
 }
 
 export function configStockCommand(program: Command) {
-  program
-    .command("st")
+  const stock = new Command("st"); // Main stock command
+
+  stock
+    .command("buy")
     .description(
       style.description(
-        "Add a new stock transaction to the active ledger file.",
+        "Add a new stock purchase transaction to the active ledger file.",
       ),
     )
     .argument(
@@ -60,18 +64,18 @@ export function configStockCommand(program: Command) {
       "Equity:Investments",
     )
     .option(
-      "-c, --currency <symbol>",
+      "-u, --currency <symbol>",
       style.description(
-        "The currency symbol for the stock price (e.g., ', '€', '£').",
+        "The currency symbol for the stock price (e.g., '$', '€', '£').",
       ),
     )
     .addHelpText(
       "after",
       `
 ${style.title("Examples:")}
-  ${style.example('$ el st "Apple Stock Purchase" "10" "AAPL" "170.00"')}
-  ${style.example("$ el st")}
-  ${style.example('$ el st "Google Buy" "5" "GOOG" "1000.00" -a "Assets:MyBrokerage" -e "Equity:MyInvestments" -d "2023/11/15" -c "€"')}
+  ${style.example('$ el st buy "Apple Stock Purchase" "10" "AAPL" "170.00"')}
+  ${style.example("$ el st buy")}
+  ${style.example('$ el st buy "Google Buy" "5" "GOOG" "1000.00" -a "Assets:MyBrokerage" -e "Equity:MyInvestments" -d "2023/11/15" -u "€"')}
     `,
     )
     .action(async (description, quantity, symbol, price, options) => {
@@ -242,4 +246,219 @@ ${answers.date} * ${answers.description}
         console.log(stockTransaction);
       });
     });
+
+  stock
+    .command("sell")
+    .description(
+      style.description(
+        "Add a new stock sale transaction to the active ledger file.",
+      ),
+    )
+    .argument(
+      "[description]",
+      style.description("A description for the stock sale."),
+    )
+    .argument(
+      "[quantity]",
+      style.description("The number of shares sold (e.g., '100')."),
+    )
+    .argument(
+      "[symbol]",
+      style.description("The stock ticker symbol (e.g., 'AAPL')."),
+    )
+    .argument(
+      "[price]",
+      style.description("The selling price per share (e.g., '150.00')."),
+    )
+    .option(
+      "-d, --date <date>",
+      style.description("The transaction date in YYYY/MM/DD format."),
+      new Date().toISOString().slice(0, 10).replace(/-/g, "/"),
+    )
+    .option(
+      "-a, --asset <account>",
+      style.description("The asset account for the stock."),
+      "Assets:Brokerage", // Default stock asset account
+    )
+    .option(
+      "-c, --cash <account>",
+      style.description("The cash account where proceeds are received."),
+      "Assets:Checking", // Default cash account
+    )
+    .option(
+      "-u, --currency <symbol>",
+      style.description(
+        "The currency symbol for the stock price (e.g., '$', '€', '£').",
+      ),
+    )
+    .addHelpText(
+      "after",
+      `
+${style.title("Examples:")}
+  ${style.example('$ el st sell "Apple Stock Sale" "50" "AAPL" "180.00"')}
+  ${style.example('$ el st sell')}
+    `,
+    )
+    .action(async (description, quantity, symbol, price, options) => {
+      const config = readConfigFile();
+      if (!config.activeLedger) {
+        console.error("No active ledger set. Use 'el config ledger use <name>' to set one.");
+        process.exit(1);
+      }
+
+      const activeLedger = config.ledgers?.find(l => l.name === config.activeLedger);
+      if (!activeLedger) {
+        console.error(`Active ledger "${config.activeLedger}" not found in configuration.`);
+        process.exit(1);
+      }
+      
+      let answers: StockAnswers = {
+        description,
+        quantity,
+        symbol,
+        price,
+        date: options.date,
+        assetAccount: options.asset,
+        cashAccount: options.cash,
+        currency: options.currency,
+      };
+
+      const ledgerConfig = getActiveLedgerConfig();
+      const acceptedCurrencies = ledgerConfig?.acceptedCurrencies || [];
+      const currencyChoices = [...acceptedCurrencies, 'Add new currency'];
+
+      const questions = [
+        {
+          type: "input",
+          name: "description",
+          message: "📝 Description:",
+          when: !description,
+        },
+        {
+          type: "input",
+          name: "quantity",
+          message: "📈 Quantity sold:",
+          when: !quantity,
+          validate: (input: string) =>
+            /^\d+(\.\d+)?$/.test(input) ||
+            "Please enter a valid number for quantity.",
+        },
+        {
+          type: "input",
+          name: "symbol",
+          message: "📊 Stock Symbol (e.g., AAPL):",
+          when: !symbol,
+        },
+        {
+          type: "input",
+          name: "price",
+          message: "💲 Selling price per share (e.g., 180.00):",
+          when: !price,
+          validate: (input: string) => /^\d+(\.\d+)?$/.test(input) || 'Please enter a valid price (e.g., 180 or 180.50).',
+        },
+        {
+          type: 'list',
+          name: 'selectedCurrencyOption',
+          message: '💱 Select Currency:',
+          choices: currencyChoices,
+          when: () => !options.currency,
+        },
+        {
+          type: 'input',
+          name: 'currency',
+          message: '➕ Enter new currency symbol (e.g., $, €, £):',
+          when: (currentAnswers: StockAnswers) => currentAnswers.selectedCurrencyOption === 'Add new currency',
+        },
+        {
+          type: "confirm",
+          name: "specifyDate",
+          message: "Do you want to specify a date (defaults to today)?",
+          default: false,
+          when: () =>
+            options.date ===
+            new Date().toISOString().slice(0, 10).replace(/-/g, "/"),
+        },
+        {
+          type: "input",
+          name: "date",
+          message: "📅 Date (YYYY/MM/DD):",
+          when: (currentAnswers: StockAnswers) => currentAnswers.specifyDate,
+        },
+        {
+          type: "confirm",
+          name: "specifyAssetAccount",
+          message:
+            "Do you want to specify a custom stock asset account? (No will use Assets:Brokerage)",
+          default: false,
+          when: () => options.asset === "Assets:Brokerage",
+        },
+        {
+          type: "input",
+          name: "assetAccount",
+          message: "💰 Stock Asset Account:",
+          when: (currentAnswers: StockAnswers) =>
+            currentAnswers.specifyAssetAccount,
+          default: "Assets:Brokerage",
+        },
+        {
+          type: "confirm",
+          name: "specifyCashAccount",
+          message:
+            "Do you want to specify a custom cash account for proceeds? (No will use Assets:Checking)",
+          default: false,
+          when: () => options.cash === "Assets:Checking",
+        },
+        {
+          type: "input",
+          name: "cashAccount",
+          message: "💵 Cash Account:",
+          when: (currentAnswers: StockAnswers) =>
+            currentAnswers.specifyCashAccount,
+          default: "Assets:Checking",
+        },
+      ];
+
+      const promptedAnswers = await inquirer.prompt(questions);
+      answers = { ...answers, ...promptedAnswers };
+
+      // Resolve currency
+      if (options.currency) {
+        answers.currency = options.currency;
+      } else if (answers.selectedCurrencyOption && answers.selectedCurrencyOption !== 'Add new currency') {
+        answers.currency = answers.selectedCurrencyOption;
+      } else if (answers.currency) {
+        addAcceptedCurrency(answers.currency);
+      } else {
+        answers.currency = '$';
+      }
+
+      // Ensure default values are used
+      if (!answers.specifyDate && options.date) answers.date = options.date;
+      if (!answers.specifyAssetAccount && options.asset) answers.assetAccount = options.asset;
+      if (!answers.specifyCashAccount && options.cash) answers.cashAccount = options.cash;
+
+      const formattedPrice = `${answers.currency}${formatAmount(answers.price || '0')}`;
+      const totalAmount = parseFloat(answers.quantity || "0") * parseFloat(answers.price || "0");
+
+      const stockTransaction = `
+${answers.date} * ${answers.description}
+    ${answers.assetAccount}  -${answers.quantity} ${answers.symbol} @ ${formattedPrice}
+    ${answers.cashAccount}  ${answers.currency}${formatAmount(totalAmount)}
+`;
+
+      const ledgerFile = activeLedger.path;
+
+      fs.appendFile(ledgerFile, stockTransaction, (err) => {
+        if (err) {
+          console.error("Error writing to the ledger file:", err);
+          process.exit(1);
+        }
+        console.log("Stock sale transaction successfully added to", ledgerFile);
+        console.log(stockTransaction);
+      });
+    });
+
+  program.addCommand(stock); // Add the main stock command to the program
+
+  return program;
 }
